@@ -67,13 +67,23 @@ function serviceRunsToday(calendar, exceptions, ymd) {
   return active;
 }
 
-export async function loadTodaySchedule() {
+export async function loadTodaySchedule({ force = false } = {}) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) throw new Error('Falta conectar Vercel Blob: Storage → Create → Blob y enlazarlo al proyecto.');
-  const key = `r4-daily/${datePath()}.json`;
-  try {
+  const startedAt = new Date();
+  const serviceDate = datePath();
+  const ymd = serviceDate.replaceAll('-', '');
+  const cutoff = madridEpoch(ymd, '03:00:00') * 1000;
+  const cacheable = startedAt.getTime() >= cutoff;
+  const key = `r4-daily/${serviceDate}.json`;
+  if (!force && cacheable) {
     const blob = await get(key, { access: 'private', useCache: false });
-    if (blob?.statusCode === 200) return { schedule: await new Response(blob.stream).json(), cache: 'hit' };
-  } catch { /* Primer acceso del día: descargar GTFS. */ }
+    if (blob?.statusCode === 200) {
+      const schedule = await new Response(blob.stream).json();
+      const fetchedAt = Date.parse(schedule.fetchedAt);
+      if (schedule.date === serviceDate && Number.isFinite(fetchedAt) && fetchedAt >= cutoff)
+        return { schedule, cache: 'hit' };
+    }
+  }
   const smallNames = new Set(['routes.txt','trips.txt','stops.txt','calendar.txt','calendar_dates.txt']);
   const small = await readZipEntries(smallNames, {}, new Set(['calendar_dates.txt']));
   const asText = name => { const chunks=small.get(name), size=chunks.reduce((n,c)=>n+c.length,0), bytes=new Uint8Array(size); let offset=0; for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;} return csv(strFromU8(bytes)); };
@@ -92,7 +102,7 @@ export async function loadTodaySchedule() {
   const calendar = asText('calendar.txt');
   // calendar_dates.txt es opcional en GTFS; si Renfe no lo publica, usamos calendar.txt.
   const exceptions=asOptionalText('calendar_dates.txt');
-  const serviceSet = serviceRunsToday(calendar, exceptions, todayMadrid());
+  const serviceSet = serviceRunsToday(calendar, exceptions, ymd);
   const resultTrips=[];
   for (const t of trips) {
     if (!serviceSet.has(t.service_id)) continue;
@@ -102,8 +112,9 @@ export async function loadTodaySchedule() {
     resultTrips.push({ tripId:t.trip_id, serviceId:t.service_id, headsign:t.trip_headsign||'', stops:all });
   }
   const used = new Set(resultTrips.flatMap(t=>t.stops.map(s=>s[0])));
-  const schedule={date:datePath(),fetchedAt:new Date().toISOString(),stations:[...used].map(id=>stops.get(id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ca')),trips:resultTrips};
-  await put(key, JSON.stringify(schedule), { access:'private', addRandomSuffix:false, allowOverwrite:true, contentType:'application/json', cacheControlMaxAge:60 });
+  const schedule={date:serviceDate,fetchedAt:startedAt.toISOString(),stations:[...used].map(id=>stops.get(id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ca')),trips:resultTrips};
+  if (!resultTrips.length) throw new Error('GTFS sin trayectos R4 válidos para hoy; no se ha guardado.');
+  if (cacheable) await put(key, JSON.stringify(schedule), { access:'private', addRandomSuffix:false, allowOverwrite:true, contentType:'application/json', cacheControlMaxAge:60 });
   return { schedule, cache:'miss' };
 }
 

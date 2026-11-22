@@ -1,0 +1,17 @@
+INSTRUCCIONES — GTFS AUTOMÁTICO
+
+Estos archivos se han preparado a partir de la rama main revisada. Antes de subirlos, comprueba que no haya cambios posteriores en los archivos correspondientes.
+
+1. En https://github.com/ivanmanrique-Autor/Trenes, abre la rama main.
+2. Sustituye vercel.json en la raíz por el archivo vercel.json de este paquete.
+3. En la carpeta api, sustituye _shared.js por api/_shared.js de este paquete y añade api/cron.js. No sustituyas la carpeta api completa ni borres los demás archivos.
+4. Guarda los tres cambios en el mismo commit si es posible. No hace falta cambiar package.json ni index.html.
+5. En Vercel, proyecto ivantrenes, abre Deployments y espera a que el despliegue de producción figure Ready. En Schedules/Cron Jobs, comprueba que aparezca /api/cron con 0 2 * * * y que esté habilitado.
+6. Después de la siguiente franja programada, abre los registros del cron. Busca «Cron GTFS completado», fecha, fetchedAt y trips. Un resultado 200 indica que la función guardó un horario; un 500 indica fallo. No confundas un despliegue Ready con una ejecución exitosa. La hora fetchedAt está en UTC.
+7. Para comprobar la protección, abre https://ivantrenes.vercel.app/api/cron sin la clave: debe devolver 401 si la petición llega a la función; Vercel Authentication puede pedir inicio de sesión antes. No compartas CRON_SECRET ni lo pongas en la URL.
+
+El cron está fijado a las 02:00 UTC: en Hobby se espera entre 03:00 y 03:59 de Barcelona en invierno y entre 04:00 y 04:59 en verano. No se garantiza ejecución exacta ni entrega; Vercel no reintenta un fallo automáticamente. Si falla, revisa Logs y vuelve a intentar mediante una solicitud GET autorizada con la cabecera Authorization: Bearer y el valor secreto, sin publicar la clave. El cron solo guarda a partir de las 03:00 de Barcelona.
+
+Las visitas antes de las 03:00 pueden descargar datos para mostrarlos, pero no guardan esa descarga para todo el día. Después, una visita puede intentar descargar si aún no hay una copia válida. La tarea programada fuerza una descarga nueva. El código comprueba que existan trayectos, pero no puede garantizar que Renfe haya publicado un GTFS más reciente. Si la descarga falla se conserva la copia anterior; una visita posterior puede reintentar cuando no exista una copia válida.
+
+La descarga lee el ZIP dos veces y la función tiene 60 segundos: comprueba en los registros si termina a tiempo. La protección de Vercel está activada; si la prueba o el cron se bloquean antes de llegar a la función, revisa Deployment Protection y los registros de Vercel. No desactives la protección sin valorar el acceso público.
