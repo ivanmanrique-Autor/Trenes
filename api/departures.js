@@ -28,7 +28,8 @@ export default async function handler(req,res){
       const current=vehicle?t.stops.findIndex(s=>s[0]===vehicle.stopId):-1;
       const from=current>=0&&current<=oi?current:oi;
       const timeline=t.stops.slice(from,oi+1).map(s=>{const u=update?.stopTimeUpdate?.find(z=>z.stopId===s[0]);const pt=madridEpoch(schedule.date.replaceAll('-',''),s[2]);return{id:s[0],name:s[1],predicted:Number(u?.arrival?.time||u?.departure?.time)||pt+Number(u?.arrival?.delay??u?.departure?.delay??update?.delay??0),current:s[0]===vehicle?.stopId}});
-      items.push({tripId:t.tripId,trainNumber:t.trainNumber||'',planned,predicted,plannedArrival:arrival,predictedArrival,delaySeconds:predicted-planned,cancelled,realtime:Boolean(update),position:vehicle?{stopId:vehicle.stopId,stopName:t.stops.find(s=>s[0]===vehicle.stopId)?.[1]||vehicle.stopId,status:vehicle.currentStatus,platform:vehicle.vehicle?.label?.match(/PLATF\.\(([^)]+)\)/)?.[1]||null}:null,timeline});
+      const liveTrainNumber = vehicle?.vehicle?.label?.match(/^R4-(\d{5})(?:-PLATF\.\([^)]+\))?$/)?.[1] || '';
+      items.push({tripId:t.tripId,trainNumber:t.trainNumber||liveTrainNumber,planned,predicted,plannedArrival:arrival,predictedArrival,delaySeconds:predicted-planned,cancelled,realtime:Boolean(update),position:vehicle?{stopId:vehicle.stopId,stopName:t.stops.find(s=>s[0]===vehicle.stopId)?.[1]||vehicle.stopId,status:vehicle.currentStatus,platform:vehicle.vehicle?.label?.match(/PLATF\.\(([^)]+)\)/)?.[1]||null}:null,timeline});
     }
     items.sort((a,b)=>a.predicted-b.predicted);
     const byId=new Map(schedule.stations.map(s=>[s.id,s]));
