@@ -109,7 +109,7 @@ export async function loadTodaySchedule({ force = false } = {}) {
     const all=(byTrip.get(t.trip_id)||[]).sort((a,b)=>a[4]-b[4]);
     const ci=all.findIndex(s=>s[0]==='78706'), si=all.findIndex(s=>s[0]==='71801');
     if (ci<0 || si<0) continue;
-    resultTrips.push({ tripId:t.trip_id, serviceId:t.service_id, headsign:t.trip_headsign||'', stops:all });
+    resultTrips.push({ tripId:t.trip_id, serviceId:t.service_id, headsign:t.trip_headsign||'', trainNumber:t.trip_short_name||'', stops:all });
   }
   const used = new Set(resultTrips.flatMap(t=>t.stops.map(s=>s[0])));
   const schedule={date:serviceDate,fetchedAt:startedAt.toISOString(),stations:[...used].map(id=>stops.get(id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ca')),trips:resultTrips};
