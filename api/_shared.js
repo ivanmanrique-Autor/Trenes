@@ -80,7 +80,8 @@ export async function loadTodaySchedule({ force = false } = {}) {
     if (blob?.statusCode === 200) {
       const schedule = await new Response(blob.stream).json();
       const fetchedAt = Date.parse(schedule.fetchedAt);
-      if (schedule.date === serviceDate && Number.isFinite(fetchedAt) && fetchedAt >= cutoff)
+      if (schedule.date === serviceDate && Number.isFinite(fetchedAt) && fetchedAt >= cutoff &&
+          Array.isArray(schedule.trips) && schedule.trips.every(t => Object.hasOwn(t, 'trainNumber')))
         return { schedule, cache: 'hit' };
     }
   }
