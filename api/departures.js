@@ -24,7 +24,7 @@ export default async function handler(req,res){
       const ou=update?.stopTimeUpdate?.find(x=>x.stopId===origin),du=update?.stopTimeUpdate?.find(x=>x.stopId===dest);
       const predicted=Number(ou?.departure?.time||ou?.arrival?.time)||planned+Number(ou?.departure?.delay??ou?.arrival?.delay??update?.delay??0);
       const predictedArrival=Number(du?.arrival?.time||du?.departure?.time)||arrival+Number(du?.arrival?.delay??du?.departure?.delay??update?.delay??0);
-      if(cancelled?(planned<now-60||planned>now+3600):(predicted<now-60||predicted>now+3600))continue;
+      if(cancelled?(planned<now-60||planned>now+14400):(predicted<now-60||predicted>now+14400))continue;
       const current=vehicle?t.stops.findIndex(s=>s[0]===vehicle.stopId):-1;
       const from=current>=0&&current<=oi?current:oi;
       const timeline=t.stops.slice(from,oi+1).map(s=>{const u=update?.stopTimeUpdate?.find(z=>z.stopId===s[0]);const pt=madridEpoch(schedule.date.replaceAll('-',''),s[2]);return{id:s[0],name:s[1],predicted:Number(u?.arrival?.time||u?.departure?.time)||pt+Number(u?.arrival?.delay??u?.departure?.delay??update?.delay??0),current:s[0]===vehicle?.stopId}});
@@ -33,6 +33,6 @@ export default async function handler(req,res){
     }
     items.sort((a,b)=>a.predicted-b.predicted);
     const byId=new Map(schedule.stations.map(s=>[s.id,s]));
-    return json(res,{origin:byId.get(origin)||stationFallback[0],destination:byId.get(dest)||stationFallback[1],generatedAt:now,feedTimestamp:Number(tu.header?.timestamp||0),realtimeAvailable:true,serviceDate:schedule.date,scheduleFetchedAt:schedule.fetchedAt,scheduleCache:cache,items:items.slice(0,5)});
+    return json(res,{origin:byId.get(origin)||stationFallback[0],destination:byId.get(dest)||stationFallback[1],generatedAt:now,feedTimestamp:Number(tu.header?.timestamp||0),realtimeAvailable:true,serviceDate:schedule.date,scheduleFetchedAt:schedule.fetchedAt,scheduleCache:cache,items});
   }catch(error){return json(res,{error:error.message,realtimeAvailable:false,items:[]},503)}
 }
