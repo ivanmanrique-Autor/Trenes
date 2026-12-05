@@ -67,21 +67,50 @@ function serviceRunsToday(calendar, exceptions, ymd) {
   return active;
 }
 
+const scheduleReads = new Map();
+let memorySchedule;
+const memoryTtlMs = 5 * 60 * 1000;
+
 export async function loadTodaySchedule({ force = false } = {}) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) throw new Error('Falta conectar Vercel Blob: Storage → Create → Blob y enlazarlo al proyecto.');
   const startedAt = new Date();
   const serviceDate = datePath();
   const ymd = serviceDate.replaceAll('-', '');
   const cutoff = madridEpoch(ymd, '03:00:00') * 1000;
-  const cacheable = startedAt.getTime() >= cutoff;
+  if (!force && memorySchedule?.schedule.date === serviceDate &&
+      Date.now() < memorySchedule.expiresAt &&
+      !(startedAt >= cutoff && memorySchedule.schedule.fetchedAt &&
+        Date.parse(memorySchedule.schedule.fetchedAt) < cutoff &&
+        memorySchedule.checkedBeforeCutoff)) {
+    return { schedule: memorySchedule.schedule, cache: 'hit' };
+  }
+
+  // Share an active cold read/build. Cron has its own refresh so a cached
+  // early-morning snapshot never suppresses the scheduled 03:00 update.
+  const key = `${serviceDate}:${force ? 'refresh' : 'read'}`;
+  if (!scheduleReads.has(key)) {
+    const operation = getOrBuildSchedule({ force, startedAt, serviceDate, ymd, cutoff }).then(result => {
+      if (!memorySchedule || memorySchedule.schedule.date !== serviceDate ||
+          Date.parse(result.schedule.fetchedAt) >= Date.parse(memorySchedule.schedule.fetchedAt)) {
+        memorySchedule = { schedule: result.schedule, expiresAt: Date.now() + memoryTtlMs, checkedBeforeCutoff: startedAt < cutoff };
+      }
+      return result;
+    }).finally(() => scheduleReads.delete(key));
+    scheduleReads.set(key, operation);
+  }
+  return scheduleReads.get(key);
+}
+
+async function getOrBuildSchedule({ force, startedAt, serviceDate, ymd, cutoff }) {
   const key = `r4-daily/${serviceDate}.json`;
-  if (!force && cacheable) {
+  if (!force) {
     const blob = await get(key, { access: 'private', useCache: false });
     if (blob?.statusCode === 200) {
       const schedule = await new Response(blob.stream).json();
       const fetchedAt = Date.parse(schedule.fetchedAt);
-      if (schedule.date === serviceDate && Number.isFinite(fetchedAt) && fetchedAt >= cutoff &&
-          Array.isArray(schedule.trips) && schedule.trips.every(t => Object.hasOwn(t, 'trainNumber')))
+      if (schedule.date === serviceDate && Number.isFinite(fetchedAt) &&
+          Array.isArray(schedule.stations) && Array.isArray(schedule.trips) &&
+          schedule.trips.length && schedule.trips.every(t => Object.hasOwn(t, 'trainNumber')))
         return { schedule, cache: 'hit' };
     }
   }
@@ -115,7 +144,8 @@ export async function loadTodaySchedule({ force = false } = {}) {
   const used = new Set(resultTrips.flatMap(t=>t.stops.map(s=>s[0])));
   const schedule={date:serviceDate,fetchedAt:startedAt.toISOString(),stations:[...used].map(id=>stops.get(id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'ca')),trips:resultTrips};
   if (!resultTrips.length) throw new Error('GTFS sin trayectos R4 válidos para hoy; no se ha guardado.');
-  if (cacheable) await put(key, JSON.stringify(schedule), { access:'private', addRandomSuffix:false, allowOverwrite:true, contentType:'application/json', cacheControlMaxAge:60 });
+  // Do not let a build started before 03:00 overwrite the cron's refreshed copy.
+  if (startedAt >= cutoff || Date.now() < cutoff) await put(key, JSON.stringify(schedule), { access:'private', addRandomSuffix:false, allowOverwrite:true, contentType:'application/json', cacheControlMaxAge:60 });
   return { schedule, cache:'miss' };
 }
 

@@ -33,6 +33,8 @@ export default async function handler(req,res){
     }
     items.sort((a,b)=>a.predicted-b.predicted);
     const byId=new Map(schedule.stations.map(s=>[s.id,s]));
-    return json(res,{origin:byId.get(origin)||stationFallback[0],destination:byId.get(dest)||stationFallback[1],generatedAt:now,feedTimestamp:Number(tu.header?.timestamp||0),realtimeAvailable:true,serviceDate:schedule.date,scheduleFetchedAt:schedule.fetchedAt,scheduleCache:cache,items});
+    res.setHeader('Cache-Control','public, max-age=0');
+    res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=25');
+    return res.status(200).json({origin:byId.get(origin)||stationFallback[0],destination:byId.get(dest)||stationFallback[1],generatedAt:now,feedTimestamp:Number(tu.header?.timestamp||0),realtimeAvailable:true,serviceDate:schedule.date,scheduleFetchedAt:schedule.fetchedAt,scheduleCache:cache,items});
   }catch(error){return json(res,{error:error.message,realtimeAvailable:false,items:[]},503)}
 }

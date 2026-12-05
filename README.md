@@ -9,7 +9,7 @@ Web móvil para consultar en una sola pantalla los trenes R4 de la próxima hora
 3. En el proyecto de Vercel, abre **Storage → Create Database → Blob** y crea un Blob Store. Vercel añade `BLOB_READ_WRITE_TOKEN` al proyecto.
 4. Si la variable no aparece en **Settings → Environment Variables**, añade `BLOB_READ_WRITE_TOKEN` desde el Blob Store o copia el token de lectura/escritura. Actívala para Production y vuelve a desplegar.
 
-La primera consulta de cada fecha de servicio descarga el horario GTFS de Renfe, conserva el horario R4 válido para ese día en Blob y reutiliza esa copia durante el día. Las consultas de trenes también consultan los feeds en directo de Renfe. La aplicación no presenta horarios de ayer como si fueran actuales: si Renfe no permite descargar el horario del día, muestra un error.
+La primera consulta de cada fecha de servicio descarga el horario GTFS de Renfe, conserva el horario R4 válido para ese día en Blob y reutiliza esa copia durante el día. Vercel prepara el horario los martes y jueves a las 02:00 UTC (madrugada en España peninsular). Los demás días no lo descarga hasta que alguien consulta la aplicación. La web y sus consultas en directo siguen disponibles toda la semana. La aplicación no presenta horarios de ayer como si fueran actuales: si Renfe no permite descargar el horario del día, muestra un error.
 
 ## Desarrollo local
 
